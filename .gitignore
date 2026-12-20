@@ -1,0 +1,7 @@
+# Input data are downloaded separately (see README)
+*.xlsx
+POWER_Regional_Climatology_*.csv
+figures_generated/
+__pycache__/
+.venv/
+.DS_Store
