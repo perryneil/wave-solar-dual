@@ -63,6 +63,7 @@ mg.columns = ["id", "lat", "lon", "island", "prov", "region", "exist", "cid", "i
 ghi = pd.read_excel(XLSX, "S9 - GHI", header=1).set_index("Microgrid ID")[MONTHS]
 wsp = pd.read_excel(XLSX, "S10 - Wind Speed", header=1).set_index("Microgrid ID")[MONTHS]
 mg = mg.set_index("id").loc[ghi.index]
+mg.index.name = "id"                       # same column name in every pandas version
 
 mg["region_clean"] = mg["region"].replace({"Sorsogon": "Bicol (Region V)", "Central Luzon": "Central Luzon (Region III)",
                                            "Ilocos Region": "Ilocos (Region I)"})
@@ -497,7 +498,7 @@ lab = ["Sun", "Wave", "80:20", "60:40", "50:50", "40:60", "20:80"]
 cv = [d.cv_solar, d.cv_wave, d.cv_80, d.cv_60, d.cv_50, d.cv_40, d.cv_20]
 of = [d.of_solar, d.of_wave, d.of_80, d.of_60, d.of_50, d.of_40, d.of_20]
 for i, (ax, data, yl, tt) in enumerate(((axs[0], cv, "Month-to-month variation (CV)", "Mixes vary less than sun alone"),
-                                        (axs[1], of, "Oversizing factor (mean / weakest month)",
+                                        (axs[1], of, "Oversizing factor (mean / min)",
                                          "…and need less spare capacity"))):
     bp = ax.boxplot(data, widths=0.5, patch_artist=True, showfliers=False, medianprops=dict(color=INK, lw=1.2),
                     whiskerprops=dict(color=INK2, lw=0.7), capprops=dict(color=INK2, lw=0.7))
