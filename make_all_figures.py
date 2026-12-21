@@ -1,6 +1,6 @@
 """Rebuild every figure and key number of the solar-wave complementarity manuscript (MTSJ rev4).
 
-Runs the whole screening from the input files, then draws Figures 1-10 and writes
+Runs the whole screening from the input file, then draws Figures 1-9 and writes
 key_numbers.json, which holds every result quoted in the manuscript.
 
 Usage (from a terminal):
@@ -8,17 +8,15 @@ Usage (from a terminal):
     python make_all_figures.py --data "/path/to/input/folder"
     python make_all_figures.py --format png         # PNG instead of TIFF
 
-Inputs (in the --data folder):
+Input (in the --data folder):
     DIB_SupplementaryMaterial_18JUL2022.xlsx                 Castro, Pascasio & Ocon (2022), Data in Brief
-    POWER_Regional_Climatology_2001_2020.csv                 NASA POWER, 4.5-12.5 N
-    POWER_Regional_Climatology_2001_2020 (1).csv             NASA POWER, 12.5-21 N
 
 Outputs (in --out, default "figures_generated" inside --data):
     Fig01_concept, Fig02_maps, Fig03_profiles, Fig04_examples, Fig05_histogram,
-    Fig06_hybrid, Fig07_sensitivity, Fig08_regions, Fig09_ghi_check, Fig10_summary
+    Fig06_hybrid, Fig07_sensitivity, Fig08_regions, Fig09_summary
     (400 dpi TIFF, or PNG)
     microgrid_screening_results.csv, region_ranking.csv, screening_summary.txt,
-    power_vs_dib_scenarios.csv, key_numbers.json
+    key_numbers.json
 
 Needs Python 3.9+ with numpy, pandas, matplotlib, openpyxl and global-land-mask.
 """
@@ -39,21 +37,17 @@ ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDe
 ap.add_argument("--data", default=str(Path(__file__).resolve().parent), help="folder holding the input files")
 ap.add_argument("--out", default=None, help="output folder (default: <data>/figures_generated)")
 ap.add_argument("--format", default="tif", choices=["tif", "png"], help="figure file format")
-ap.add_argument("--draws", type=int, default=2000, help="Monte Carlo draws per microgrid")
 args = ap.parse_args()
 DATA = Path(args.data)
 OUT = Path(args.out) if args.out else DATA / "figures_generated"
 OUT.mkdir(parents=True, exist_ok=True)
 XLSX = DATA / "DIB_SupplementaryMaterial_18JUL2022.xlsx"
-POWER_FILES = [DATA / "POWER_Regional_Climatology_2001_2020.csv", DATA / "POWER_Regional_Climatology_2001_2020 (1).csv"]
-for f in [XLSX, *POWER_FILES]:
-    if not f.exists():
-        raise SystemExit(f"Missing input file: {f}")
+if not XLSX.exists():
+    raise SystemExit(f"Missing input file: {XLSX}")
 
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 MID_DOY = np.array([15, 46, 74, 105, 135, 166, 196, 227, 258, 288, 319, 349], float)
 RCRIT = -0.497                     # one-sided p < 0.05 for n = 12
-RNG = np.random.default_rng(20261122)
 KEY = {}                           # every number quoted in the manuscript, written to key_numbers.json
 
 # ====================================================================== 1. data
@@ -61,7 +55,6 @@ print("Reading inputs ...")
 mg = pd.read_excel(XLSX, "S3 - Microgrids")
 mg.columns = ["id", "lat", "lon", "island", "prov", "region", "exist", "cid", "i1", "i2", "i3"]
 ghi = pd.read_excel(XLSX, "S9 - GHI", header=1).set_index("Microgrid ID")[MONTHS]
-wsp = pd.read_excel(XLSX, "S10 - Wind Speed", header=1).set_index("Microgrid ID")[MONTHS]
 mg = mg.set_index("id").loc[ghi.index]
 mg.index.name = "id"                       # same column name in every pandas version
 
@@ -81,25 +74,6 @@ KEY["n_distinct_ghi_profiles"] = int(ghi.drop_duplicates().shape[0])
 
 
 # ====================================================================== 2. exposure classes
-def rule_a(r):
-    """Province-and-longitude rule (sensitivity test)."""
-    if r.reg in ("CARAGA", "Cagayan Valley", "Davao"):
-        return "Pacific"
-    if r.reg == "Bicol" and r.lon >= 124.0:
-        return "Pacific"
-    if r.prov in ("Eastern Samar", "Northern Samar", "Samar") and r.lon >= 125.0:
-        return "Pacific"
-    if r.prov == "Quezon" and r.lon >= 122.0:
-        return "Pacific"
-    if r.reg in ("Ilocos", "Central Luzon"):
-        return "West"
-    if r.prov == "Palawan" and r.lon < 117.2 + 0.857 * (r.lat - 8.4) - 0.05:
-        return "West"
-    if r.prov == "Antique" and r.lon < 121.95:
-        return "West"
-    return "Sheltered"
-
-
 def fetch_km(lat0, lon0, bearings, max_km=1500.0, step_km=2.0):
     """Open-water distance from the island shore along each bearing (GLOBE 30-arc-second land mask)."""
     dist = np.arange(0.0, max_km + step_km, step_km)
@@ -126,16 +100,15 @@ def rule_b(fe, fw, thr):
 
 
 print("Classifying exposure by open-water fetch (about a minute) ...")
-mg["class_A"] = mg.apply(rule_a, axis=1)
 E_BEAR, W_BEAR = np.arange(30, 121, 5), np.arange(210, 301, 5)
 mg["fetch_E"] = [np.median(fetch_km(r.lat, r.lon, E_BEAR)) for r in mg.itertuples()]
 mg["fetch_W"] = [np.median(fetch_km(r.lat, r.lon, W_BEAR)) for r in mg.itertuples()]
-for thr in (500, 800, 1200):
-    mg[f"class_B{thr}"] = [rule_b(a, b, thr) for a, b in zip(mg.fetch_E, mg.fetch_W)]
-PRIMARY = "class_B800"
-KEY["class_counts"] = {thr: mg[f"class_B{thr}"].value_counts().to_dict() for thr in (500, 800, 1200)}
-KEY["class_counts"]["A"] = mg["class_A"].value_counts().to_dict()
-KEY["agree_A_B800"] = int((mg.class_A == mg[PRIMARY]).sum())
+mg["cls"] = [rule_b(a, b, 800) for a, b in zip(mg.fetch_E, mg.fetch_W)]
+PRIMARY = "cls"
+KEY["class_counts"] = mg[PRIMARY].value_counts().to_dict()
+fmax = mg[["fetch_E", "fetch_W"]].max(axis=1)
+KEY["fetch"] = {"exposed_q10": float(fmax[mg[PRIMARY] != "Sheltered"].quantile(0.1)),
+                "sheltered_max": float(fmax[mg[PRIMARY] == "Sheltered"].max())}
 
 # ====================================================================== 3. wave profiles and scenarios
 BASE = {"Pacific": np.array([18, 16, 13, 9, 7, 5, 6, 8, 10, 12, 14, 18], float),
@@ -186,7 +159,6 @@ def hybrid(s, w, ws):
 
 
 S = ghi.to_numpy() * 1000.0
-WPD = 0.5 * 1.225 * wsp.to_numpy() ** 3
 WEIGHTS = (0.8, 0.6, 0.5, 0.4, 0.2)
 
 
@@ -207,32 +179,15 @@ def run(classcol, scen):
 
 print("Computing complementarity for all scenarios ...")
 res = {("B800", sc): run(PRIMARY, sc) for sc in SCEN}
-for cc in ("class_A", "class_B500", "class_B1200"):
-    res[(cc.replace("class_", ""), "S0 Central")] = run(cc, "S0 Central")
 cen = res[("B800", "S0 Central")]
 cen["cv_solar"] = S.std(1) / S.mean(1)
 cen["of_solar"] = S.mean(1) / S.min(1)
-cen["cv_wind"] = WPD.std(1) / WPD.mean(1)
 cen["cv_wave"] = [BASE[c].std() / BASE[c].mean() for c in cen.cls]
 cen["of_wave"] = [BASE[c].mean() / BASE[c].min() for c in cen.cls]
 
-print(f"Monte Carlo perturbation ({args.draws} draws per microgrid) ...")
-p_neg, p_sig = [], []
-for k, (mid, r) in enumerate(mg.iterrows()):
-    base = BASE[r[PRIMARY]]
-    shifts = RNG.choice([-1, 0, 1], size=args.draws, p=[0.25, 0.5, 0.25])
-    fa = RNG.uniform(0.5, 1.5, args.draws)
-    noise = np.exp(RNG.normal(0, 0.25, (args.draws, 12)))
-    s = S[k] - S[k].mean()
-    rs = np.empty(args.draws)
-    for j in range(args.draws):
-        w = amp(np.roll(base, shifts[j]), fa[j]) * noise[j]
-        wc = w - w.mean()
-        rs[j] = (s @ wc) / np.sqrt((s @ s) * (wc @ wc))
-    p_neg.append((rs < 0).mean()); p_sig.append((rs <= RCRIT).mean())
-cen["p_neg"], cen["p_sig"] = p_neg, p_sig
-
-d = mg.join(cen, rsuffix="_r")
+for sc, name in (("S3 Phase -1 month", "rho_S3"), ("S4 Phase +1 month", "rho_S4")):
+    cen[name] = res[("B800", sc)].rho
+d = mg.join(cen.drop(columns="cls"))
 d.to_csv(OUT / "microgrid_screening_results.csv")
 
 
@@ -254,8 +209,8 @@ sm = {" | ".join(k): summ(v).to_dict(orient="index") for k, v in res.items()}
 with open(OUT / "screening_summary.txt", "w") as f:
     for k, v in res.items():
         f.write(f"\n=== classification {k[0]} | {k[1]}\n{summ(v).round(3).to_string()}\n")
-reg = d[~d.loc_flag].groupby("reg").agg(n=("rho", "size"), mean_rho=("rho", "mean"), sd=("rho", "std"),
-                                         p_neg=("p_neg", "mean")).sort_values("mean_rho")
+reg = d[~d.loc_flag].groupby("reg").agg(n=("rho", "size"), mean_rho=("rho", "mean"),
+                                         sd=("rho", "std")).sort_values("mean_rho")
 reg.to_csv(OUT / "region_ranking.csv")
 
 # ---- key numbers of the central scenario
@@ -276,12 +231,6 @@ KEY["mix_by_class"] = {c: {"med_cv_solar": d[d[PRIMARY] == c].cv_solar.median(),
                            "med_of50": d[d[PRIMARY] == c].of_50.median(),
                            "frac_steadier_than_solar": (d[d[PRIMARY] == c].cv_50 < d[d[PRIMARY] == c].cv_solar).mean()}
                        for c in BASE}
-three = [((S[k] / S[k].mean() + WPD[k] / WPD[k].mean() + BASE[c] / BASE[c].mean()) / 3) for k, c in enumerate(cen.cls)]
-KEY["wind"] = {"med_cv": cen.cv_wind.median(),
-               "med_rho_with_solar": float(np.median([np.corrcoef(S[k], WPD[k])[0, 1] for k in range(len(S))])),
-               "med_cv_three_way_mix": float(np.median([h.std() / h.mean() for h in three]))}
-KEY["monte_carlo"] = {"mean_p_neg": d.p_neg.mean(), "frac_robust_all": (d.p_neg >= 0.9).mean(), "mean_p_sig": d.p_sig.mean(),
-                      "frac_robust_by_class": {c: (d[d[PRIMARY] == c].p_neg >= 0.9).mean() for c in BASE}}
 KEY["regions"] = reg.round(3).to_dict(orient="index")
 for scen in ("S7 Sheltered = Cuyo shape", "S8 Sheltered = Cuyo timing, central amplitude", "S4 Phase +1 month"):
     r_ = res[("B800", scen)]
@@ -388,10 +337,9 @@ KEY["fig1_solar_median_profile"] = [round(float(v), 3) for v in sol_med]
 ax = fig.add_subplot(gs[1, :]); ax.set_axis_off(); ax.set_xlim(0, 100); ax.set_ylim(0, 30)
 steps = ["Monthly\nsunshine for\n616 island\nmicrogrids",
          "Sort islands\nby wave\nexposure\n(open-water\nfetch)",
-         "Give each\nexposure class\na monthly\nwave profile",
-         "Measure fit:\ncorrelation,\ntiming, and\nsteadiness\nof a mix",
-         "Stress-test:\nwave timing\nand size, class\nrules, random\nchanges, NASA"]
-bw, gap = 16.4, 3.5
+         "Give each class\na monthly wave\nprofile, then vary\nits timing and\nshape",
+         "Measure fit:\ncorrelation,\ntiming, and\nsteadiness\nof a mix"]
+bw, gap = 21.0, 4.8
 for i, s_ in enumerate(steps):
     x0 = 1 + i * (bw + gap)
     ax.add_patch(FancyBboxPatch((x0, 4), bw, 21, boxstyle="round,pad=0.4,rounding_size=1.5",
@@ -406,7 +354,7 @@ letter(ax, "c", dx=-0.012, dy=1.0)
 save(fig, "Fig01_concept")
 
 # ---------------------------------------------------------------- Figure 2: maps
-fig, axs = plt.subplots(1, 3, figsize=(W_FULL, 4.3), constrained_layout=True)
+fig, axs = plt.subplots(1, 2, figsize=(4.6, 4.3), constrained_layout=True)
 ax = axs[0]; basemap(ax)
 for c in CLS:
     s_ = d[d[PRIMARY] == c]
@@ -421,12 +369,6 @@ cb = fig.colorbar(sc, ax=ax, orientation="horizontal", fraction=0.05, pad=0.02)
 cb.set_ticks([-1, -0.5, 0, 0.5, 1]); cb.set_label("Correlation ρ (blue = opposite seasons)", fontsize=7)
 cb.ax.tick_params(labelsize=7)
 ax.set_title("Opposite seasons?", fontsize=9); letter(ax, "b", dx=-0.05)
-ax = axs[2]; basemap(ax, ylabels=False)
-o = d.sort_values("p_neg")
-sc = ax.scatter(o.lon, o.lat, s=9, c=o.p_neg, cmap=SEQ, vmin=0.5, vmax=1, edgecolor="white", linewidth=0.3, zorder=3)
-cb = fig.colorbar(sc, ax=ax, orientation="horizontal", fraction=0.05, pad=0.02)
-cb.set_label("Share of 2,000 random wave\nprofiles with ρ < 0", fontsize=7); cb.ax.tick_params(labelsize=7)
-ax.set_title("How often the answer holds", fontsize=9); letter(ax, "c", dx=-0.05)
 save(fig, "Fig02_maps")
 
 # ---------------------------------------------------------------- Figure 3: monthly profiles by class
@@ -518,9 +460,7 @@ rows = [("Central (S0)", "B800 | S0 Central"), ("Scale ×0.7 or ×1.3 (S1–S2)"
         ("Smaller seasonal swing (S5)", "B800 | S5 Seasonal amplitude x0.5"),
         ("Larger seasonal swing (S6)", "B800 | S6 Seasonal amplitude x1.5"),
         ("Sheltered = Cuyo shape (S7)", "B800 | S7 Sheltered = Cuyo shape"),
-        ("Sheltered = Cuyo timing (S8)", "B800 | S8 Sheltered = Cuyo timing, central amplitude"),
-        ("Classes: province rule", "A | S0 Central"), ("Classes: fetch ≥ 500 km", "B500 | S0 Central"),
-        ("Classes: fetch ≥ 1,200 km", "B1200 | S0 Central")]
+        ("Sheltered = Cuyo timing (S8)", "B800 | S8 Sheltered = Cuyo timing, central amplitude")]
 fig, axs = plt.subplots(1, 2, figsize=(5.75, 3.6), sharey=True, constrained_layout=True)
 yy = np.arange(len(rows))[::-1]
 off = {"Pacific": 0.22, "Sheltered": 0, "West": -0.22}
@@ -566,83 +506,13 @@ big = reg[reg.n >= 10]
 KEY["regions_n10_range"] = [float(big.mean_rho.min()), float(big.mean_rho.max())]
 ct = pd.crosstab(dd.reg, dd[PRIMARY])
 KEY["region_pacific_share"] = (ct.get("Pacific", 0) / ct.sum(axis=1)).round(3).to_dict()
-dis = d[d.class_A != d[PRIMARY]]
-KEY["reclassified_by_province"] = {f"{p_} | {a_} -> {b_}": int(n_) for (p_, a_, b_), n_ in
-                                   dis.groupby(["prov", "class_A", PRIMARY]).size().items()}
 
-# ---------------------------------------------------------------- Figure 9: DIB vs NASA POWER GHI
-M_UP = [m.upper() for m in MONTHS]
-pw = pd.concat([pd.read_csv(f, skiprows=11) for f in POWER_FILES]).drop_duplicates(["LAT", "LON"]).reset_index(drop=True)
-la, lo = pw.LAT.to_numpy(), pw.LON.to_numpy()
-idx = [np.argmin((la - a) ** 2 + ((lo - b) * np.cos(np.deg2rad(a))) ** 2) for a, b in zip(d.lat, d.lon)]
-P = pw.loc[idx, M_UP].to_numpy()           # kWh/m2/day
-D = ghi.loc[d.index].to_numpy() * 24.0     # kW/m2 (24-h mean) -> kWh/m2/day
-Dn, Pn = D / D.mean(1, keepdims=True), P / P.mean(1, keepdims=True)
-cls = d[PRIMARY].to_numpy()
-prow = []
-for scen in ["S0 Central", "S3 Phase -1 month", "S4 Phase +1 month", "S7 Sheltered = Cuyo shape",
-             "S8 Sheltered = Cuyo timing, central amplitude"]:
-    for name, G in (("DIB", D), ("POWER", P)):
-        rho = np.array([np.corrcoef(G[k], SCEN[scen](cls[k]))[0, 1] for k in range(len(G))])
-        cvm = np.array([hybrid(G[k], SCEN[scen](cls[k]), 0.5)[0] for k in range(len(G))])
-        rw = {"scenario": scen, "GHI": name, "all_mean_rho": rho.mean(), "all_frac_neg": (rho < 0).mean(),
-              "all_frac_sig": (rho <= RCRIT).mean(), "all_med_cv50": np.median(cvm)}
-        for c in CLS:
-            m = cls == c
-            rw[c + "_rho"] = rho[m].mean(); rw[c + "_sig"] = (rho[m] <= RCRIT).mean()
-        prow.append(rw)
-        if scen == "S0 Central":
-            d[f"rho_{name}"] = rho
-            d[f"cv50_{name}"] = cvm
-pd.DataFrame(prow).round(3).to_csv(OUT / "power_vs_dib_scenarios.csv", index=False)
-shape_r = np.array([np.corrcoef(D[k], P[k])[0, 1] for k in range(len(D))])
-cv_sol_P = P.std(1) / P.mean(1)
-KEY["power"] = {"n_cells": int(len(set(idx))), "rows": prow,
-                "shape_corr_median": float(np.median(shape_r)), "n_shape_corr_below_0.5": int((shape_r < 0.5).sum()),
-                "low_shape_regions": d[shape_r < 0.5].reg.value_counts().to_dict(),
-                "dib_jan_to_feb_rise": float(Dn.mean(0)[1] / Dn.mean(0)[0] - 1),
-                "power_jan_to_feb_rise": float(Pn.mean(0)[1] / Pn.mean(0)[0] - 1),
-                "dib_peak_ratio": float(Dn.mean(0).max()), "dib_peak_month": MONTHS[int(Dn.mean(0).argmax())],
-                "power_peak_ratio": float(Pn.mean(0).max()), "power_peak_month": MONTHS[int(Pn.mean(0).argmax())],
-                "power_max_month_counts": pd.Series([MONTHS[i] for i in P.argmax(1)]).value_counts().to_dict(),
-                "power_min_month_counts": pd.Series([MONTHS[i] for i in P.argmin(1)]).value_counts().to_dict(),
-                "dib_vs_power_annual_level_mean": float((D.mean(1) / P.mean(1)).mean() - 1),
-                "dib_vs_power_annual_level_median": float(np.median(D.mean(1) / P.mean(1)) - 1),
-                "power_may_ratio": float(Pn.mean(0)[4]),
-                "power_med_cv_solar": float(np.median(cv_sol_P)),
-                "power_frac_mix_steadier": float((d.cv50_POWER.to_numpy() < cv_sol_P).mean()),
-                "power_n_neg": int((d.rho_POWER < 0).sum())}
-
-fig, axs = plt.subplots(1, 2, figsize=(W_FULL, 2.9), constrained_layout=True)
-ax = axs[0]
-for G, labl, c, ls in ((Dn, "Dataset used (Castro et al., 2022)", "#52514e", "-"),
-                       (Pn, "NASA POWER 2001–2025", "#2a78d6", "--")):
-    ax.fill_between(x, np.percentile(G, 10, 0), np.percentile(G, 90, 0), color=c, alpha=0.15, lw=0)
-    ax.plot(x, G.mean(0), color=c, lw=1.8, ls=ls, marker="o", ms=3, label=labl)
-month_axis(ax); ax.set_ylabel("Sunshine / its annual mean")
-ax.set_title("Same seasons, different details")
-ax.legend(loc="lower center", fontsize=7)
-letter(ax, "a", dx=-0.16)
-ax = axs[1]
-for c in ["Sheltered", "Pacific", "West"]:
-    m = cls == c
-    ax.scatter(d.rho_DIB[m], d.rho_POWER[m], s=10, color=COL[c], marker=MK[c], edgecolor="white", lw=0.3,
-               label=f"{LABEL[c]} (n = {m.sum()})", zorder=3)
-ax.plot([-1.05, 0.65], [-1.05, 0.65], color="#6B6B6B", lw=0.8, ls=":", zorder=1)
-ax.axhline(RCRIT, color="#6B6B6B", lw=0.6, ls="--"); ax.axvline(RCRIT, color="#6B6B6B", lw=0.6, ls="--")
-ax.set_xlabel("ρ with the dataset used"); ax.set_ylabel("ρ with NASA POWER")
-ax.set_xlim(-1.05, 0.65); ax.set_ylim(-1.05, 0.65)
-ax.set_title("The result holds with NASA data")
-ax.legend(loc="upper left", fontsize=7, handletextpad=0.2)
-letter(ax, "b", dx=-0.16)
-save(fig, "Fig09_ghi_check")
-
-# ---------------------------------------------------------------- Figure 10: where a wave option is worth testing
+# ---------------------------------------------------------------- Figure 9: where a wave option is worth testing
 # Rule, applied in this order:
 #   Sheltered class                                 -> "Uncertain: needs inland-sea wave data" (wave seasonality unmeasured)
 #   50:50 mix no steadier than sunshine alone        -> "Unlikely to help"
-#   rho <= -0.497 with both solar datasets and rho < 0
-#     in at least 90% of random wave profiles        -> "Promising: test first"
+#   rho <= -0.497 under the central profiles, and rho < 0
+#     with the wave season one month earlier (S3) and later (S4) -> "Promising: test first"
 #   otherwise                                        -> "Uncertain: weak or fragile signal"
 CAT = ["Promising: test first", "Uncertain: needs inland-sea wave data", "Uncertain: weak or fragile signal",
        "Unlikely to help"]
@@ -653,13 +523,13 @@ def category(r):
         return CAT[1]
     if r.cv_50 >= r.cv_solar:
         return CAT[3]
-    if r.rho <= RCRIT and r.rho_POWER <= RCRIT and r.p_neg >= 0.9:
+    if r.rho <= RCRIT and r.rho_S3 < 0 and r.rho_S4 < 0:
         return CAT[0]
     return CAT[2]
 
 
 d["category"] = d.apply(category, axis=1)
-d[["category", "rho_DIB", "rho_POWER"]].to_csv(OUT / "microgrid_categories.csv")
+d[["category", "rho", "rho_S3", "rho_S4"]].to_csv(OUT / "microgrid_categories.csv")
 CCOL = {CAT[0]: "#1c5cab", CAT[1]: "#8a8984", CAT[2]: "#d9a400", CAT[3]: "#9b1c1c"}
 CMK = {CAT[0]: "o", CAT[1]: "^", CAT[2]: "D", CAT[3]: "s"}
 KEY["summary_categories"] = d.category.value_counts().reindex(CAT, fill_value=0).astype(int).to_dict()
@@ -688,7 +558,7 @@ from matplotlib.lines import Line2D
 handles = [Line2D([], [], marker=CMK[c_], ls="", color=CCOL[c_], markeredgecolor="white", markersize=7,
                   label=f"{c_} (n = {KEY['summary_categories'][c_]})") for c_ in CAT]
 fig.legend(handles=handles, loc="outside lower center", ncol=2, fontsize=7, handletextpad=0.2)
-save(fig, "Fig10_summary")
+save(fig, "Fig09_summary")
 
 # ---------------------------------------------------------------- key numbers
 
