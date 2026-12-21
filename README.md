@@ -4,7 +4,7 @@ Code and per-microgrid results for:
 
 > Fernandez, P.N.J. & Fernandez, E.G.B. (2026). *Solar–Wave Seasonal Complementarity for Off-Grid Philippine Island Microgrids: An Exploratory Screening and Its Sensitivity to Wave-Climate Assumptions.* Manuscript submitted to the *Marine Technology Society Journal*.
 
-The script runs the whole screening from the public input files and draws Figures 1–7 of the manuscript. It covers 616 off-grid microgrids that serve 634 islands. The steps are:
+The script runs the whole screening from the public input files, draws Figures 1–10 of the manuscript and writes every number quoted in it to `key_numbers.json`. It covers 616 off-grid microgrids that serve 634 islands. The steps are:
 
 - assign each microgrid an exposure class (Pacific-facing, West-facing or Sheltered) by an open-water fetch rule;
 - pair its monthly irradiance with a class-based wave-power climatology;
@@ -15,7 +15,7 @@ The script runs the whole screening from the public input files and draws Figure
 
 | File | Description |
 |---|---|
-| `make_all_figures.py` | Runs the full analysis and writes all figures and result tables |
+| `make_all_figures.py` | Runs the full analysis and writes all figures, result tables and key numbers |
 | `microgrid_screening_results.csv` | Per-microgrid results for the central scenario (616 rows; columns listed below) |
 | `requirements.txt` | Python packages needed |
 
@@ -58,10 +58,12 @@ If the input files sit in a cloud-synced folder (OneDrive, Google Drive), make t
 
 ### Outputs
 
-- `Fig1_maps` … `Fig7_ghi_check`: Figures 1–7 of the manuscript
+- `Fig01_concept` … `Fig10_summary`: Figures 1–10 of the manuscript
+- `key_numbers.json`: every result quoted in the manuscript
+- `microgrid_categories.csv`: the screening category of each microgrid (Figure 10)
 - `microgrid_screening_results.csv`: per-microgrid results; the same file as the one in this repository
 - `region_ranking.csv`: mean correlation by administrative region
-- `screening_summary.txt`: summary statistics by exposure class and overall
+- `screening_summary.txt`: summary statistics by exposure class and overall, for every scenario
 - `power_vs_dib_scenarios.csv`: key results recomputed with NASA POWER irradiance
 
 ## Columns of `microgrid_screening_results.csv`
