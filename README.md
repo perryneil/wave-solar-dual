@@ -7,8 +7,8 @@ Code and per-microgrid results for:
 The script runs the whole screening from one public input file, draws Figures 1–9 of the manuscript and writes every number quoted in it to `key_numbers.json`. It covers 616 off-grid microgrids that serve 634 islands. The steps are:
 
 - assign each microgrid an exposure class (Pacific-facing, West-facing or Sheltered) by an open-water fetch rule;
-- pair its monthly irradiance with a class-based wave-power climatology;
-- compute the complementarity metrics and test how they change with the timing, size and shape of the wave profiles;
+- pair its monthly irradiance with a monthly wave-power profile for its class, taken from published studies;
+- compute the complementarity metrics and the steadiness of solar–wave mixes (main case: 80% solar, 20% wave), and test how they change with the timing, size and shape of the wave profiles;
 - sort the microgrids into screening categories (Figure 9).
 
 ## Contents
@@ -64,16 +64,19 @@ If the input file sits in a cloud-synced folder (OneDrive, Google Drive), make i
 | `kt`, `ka`, `ksw` | Time, amplitude and combined (κt·κa) complementarity indices |
 | `cv_XX`, `of_XX` | Coefficient of variation and oversizing factor (mean/min) of the normalised mix, with XX % solar weight (80, 60, 50, 40, 20) |
 | `cv_solar`, `of_solar`, `cv_wave`, `of_wave` | The same for each resource alone |
-| `rho_S3`, `rho_S4` | ρ with the wave season moved one month earlier (S3) or later (S4) |
+| `rho_S3`, `rho_S4`, `rho_S7` | ρ with the wave season moved one month earlier (S3) or later (S4), or with the July-peaking West-facing profile (S7) |
+| `cv_80_S3`, `cv_80_S4`, `cv_80_S7` | Coefficient of variation of the 80:20 mix in the same three scenarios |
 
 ## Notes and limitations
 
-The wave climatologies are class-based profiles. They are not site-specific hindcasts: the Sheltered class's seasonality has not yet been measured or hindcast. Results for that class should therefore be read as exploratory. See the manuscript for details.
+The wave profiles are class averages, not site-specific hindcasts.
 
-Other data sources:
+- **Pacific-facing and West-facing:** measured from the monthly bar charts in Fig. 9 of Quitoras et al. (2018), *Renewable and Sustainable Energy Reviews* 88: 68–81, https://doi.org/10.1016/j.rser.2018.02.016. The West-facing annual mean obtained this way (4.8 kW/m) is lower than the one given in that paper (6.2 kW/m).
+- **Sheltered:** a shape built from the seasonal means at Cuyo Island, from Pacaldo et al. (2022), *Energies* 15: 8637, https://doi.org/10.3390/en15228637. One island stands for all the inland seas, so results for this class are exploratory.
 
-- The land mask comes from the `global-land-mask` package, which is based on GLOBE (Hastings & Dunbar 1999).
-- The Cuyo Island wave profile follows Pacaldo et al. (2022), *Energies* 15: 8637, https://doi.org/10.3390/en15228637.
+See the manuscript for details.
+
+The land mask comes from the `global-land-mask` package, which is based on GLOBE (Hastings & Dunbar 1999).
 
 ## Funding
 

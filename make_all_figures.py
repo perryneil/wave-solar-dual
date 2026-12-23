@@ -1,4 +1,4 @@
-"""Rebuild every figure and key number of the solar-wave complementarity manuscript (MTSJ rev4).
+"""Rebuild every figure and key number of the solar-wave complementarity manuscript (MTSJ rev7).
 
 Runs the whole screening from the input file, then draws Figures 1-9 and writes
 key_numbers.json, which holds every result quoted in the manuscript.
@@ -111,11 +111,25 @@ KEY["fetch"] = {"exposed_q10": float(fmax[mg[PRIMARY] != "Sheltered"].quantile(0
                 "sheltered_max": float(fmax[mg[PRIMARY] == "Sheltered"].max())}
 
 # ====================================================================== 3. wave profiles and scenarios
-BASE = {"Pacific": np.array([18, 16, 13, 9, 7, 5, 6, 8, 10, 12, 14, 18], float),
-        "West": np.array([3, 3, 4, 5, 8, 11, 14, 14, 12, 8, 5, 4], float),
-        "Sheltered": np.array([5, 4, 3, 3, 3, 4, 5, 5, 4, 3, 4, 5], float)}
-# Pacaldo et al. (2022) Cuyo means: DJF 4.05, JJA 0.34 kW/m, linear transitions (illustrative)
-CUYO = np.array([4.30, 3.80, 2.90, 1.95, 1.00, 0.34, 0.34, 0.34, 1.25, 2.15, 3.10, 4.05])
+# Monthly wave power (kW/m) for each exposure class, Jan-Dec.
+# Pacific: mean of the 32 sites off Catanduanes, Samar, Siargao and Surigao del Sur; West: mean of the 15 West Luzon
+#   sites. Both measured from the monthly bars in Fig. 9 of Quitoras, Abundo & Danao (2018).
+# Sheltered: shape built from the seasonal means at Cuyo Island (Pacaldo, Bilgera & Abundo, 2022):
+#   4.05 kW/m in Dec-Feb, 0.34 kW/m in Jun-Aug, straight-line transitions.
+BASE = {"Pacific": np.array([27.8, 16.5, 16.1, 12.9, 7.8, 2.4, 4.0, 5.5, 5.4, 14.8, 15.6, 39.0]),
+        "West": np.array([8.6, 5.2, 2.1, 2.1, 1.0, 1.6, 7.1, 4.4, 5.3, 4.6, 4.1, 12.0]),
+        "Sheltered": np.array([4.30, 3.80, 2.90, 1.95, 1.00, 0.34, 0.34, 0.34, 1.25, 2.15, 3.10, 4.05])}
+# Alternative seasons.
+# WEST_JUL: mean of the 6 West Luzon sites in the same Fig. 9e whose wave power peaks in July.
+# TWO_PEAK: assumed Sheltered profile with one peak in each monsoon (not based on measurements).
+WEST_JUL = np.array([0.9, 0.7, 0.5, 0.4, 1.2, 3.8, 14.1, 5.7, 8.4, 0.5, 0.3, 0.5])
+TWO_PEAK = np.array([5, 4, 3, 3, 3, 4, 5, 5, 4, 3, 4, 5], float)
+# The four Pacific regions of Fig. 9a-d one by one (region totals; only the shape matters)
+PACIFIC_REGIONS = {
+    "Catanduanes": [196.2, 85.8, 81.7, 76.4, 47.8, 13.5, 30.2, 45.8, 33.1, 115.3, 95.6, 274.7],
+    "Samar": [261.2, 141.5, 133.0, 113.3, 66.5, 19.7, 37.2, 52.7, 45.7, 152.1, 149.5, 376.1],
+    "Siargao": [245.3, 163.2, 165.2, 128.4, 76.2, 23.6, 37.1, 47.2, 48.4, 112.6, 135.8, 339.7],
+    "Surigao del Sur": [185.6, 138.7, 136.4, 95.0, 58.7, 19.4, 24.9, 31.7, 46.3, 93.0, 117.0, 256.3]}
 
 
 def amp(p, f):
@@ -123,8 +137,6 @@ def amp(p, f):
     return np.maximum(m + f * (p - m), 0.05 * m)
 
 
-rel = lambda p: (p.max() - p.min()) / p.mean()
-CUYO_F = rel(BASE["Sheltered"]) / rel(CUYO)
 SCEN = {
     "S0 Central": lambda c: BASE[c],
     "S1 Scale x0.7": lambda c: 0.7 * BASE[c],
@@ -133,10 +145,12 @@ SCEN = {
     "S4 Phase +1 month": lambda c: np.roll(BASE[c], 1),
     "S5 Seasonal amplitude x0.5": lambda c: amp(BASE[c], 0.5),
     "S6 Seasonal amplitude x1.5": lambda c: amp(BASE[c], 1.5),
-    "S7 Sheltered = Cuyo shape": lambda c: CUYO if c == "Sheltered" else BASE[c],
-    "S8 Sheltered = Cuyo timing, central amplitude": lambda c: amp(CUYO, CUYO_F) if c == "Sheltered" else BASE[c],
+    "S7 West-facing = July-peaking sites": lambda c: WEST_JUL if c == "West" else BASE[c],
+    "S8 Sheltered = two monsoon peaks": lambda c: TWO_PEAK if c == "Sheltered" else BASE[c],
 }
 KEY["wave_annual_mean"] = {c: round(float(BASE[c].mean()), 2) for c in BASE}
+KEY["wave_cv"] = {**{c: float(BASE[c].std() / BASE[c].mean()) for c in BASE},
+                  "WEST_JUL": float(WEST_JUL.std() / WEST_JUL.mean()), "TWO_PEAK": float(TWO_PEAK.std() / TWO_PEAK.mean())}
 
 
 # ====================================================================== 4. metrics
@@ -185,8 +199,9 @@ cen["of_solar"] = S.mean(1) / S.min(1)
 cen["cv_wave"] = [BASE[c].std() / BASE[c].mean() for c in cen.cls]
 cen["of_wave"] = [BASE[c].mean() / BASE[c].min() for c in cen.cls]
 
-for sc, name in (("S3 Phase -1 month", "rho_S3"), ("S4 Phase +1 month", "rho_S4")):
-    cen[name] = res[("B800", sc)].rho
+for sc, name in (("S3 Phase -1 month", "S3"), ("S4 Phase +1 month", "S4"), ("S7 West-facing = July-peaking sites", "S7")):
+    cen[f"rho_{name}"] = res[("B800", sc)].rho
+    cen[f"cv_80_{name}"] = res[("B800", sc)].cv_80
 d = mg.join(cen.drop(columns="cls"))
 d.to_csv(OUT / "microgrid_screening_results.csv")
 
@@ -197,10 +212,12 @@ def summ(dd):
                       "frac_neg": g.rho.apply(lambda x: (x < 0).mean()),
                       "frac_sig": g.rho.apply(lambda x: (x <= RCRIT).mean()),
                       "kt": g.kt.mean(), "ka": g.ka.mean(), "ksw": g.ksw.mean(),
+                      "med_cv80": g.cv_80.median(), "med_of80": g.of_80.median(),
                       "med_cv50": g.cv_50.median(), "med_of50": g.of_50.median()})
     a = pd.DataFrame({"n": [len(dd)], "mean_rho": [dd.rho.mean()], "med_rho": [dd.rho.median()],
                       "frac_neg": [(dd.rho < 0).mean()], "frac_sig": [(dd.rho <= RCRIT).mean()],
                       "kt": [dd.kt.mean()], "ka": [dd.ka.mean()], "ksw": [dd.ksw.mean()],
+                      "med_cv80": [dd.cv_80.median()], "med_of80": [dd.of_80.median()],
                       "med_cv50": [dd.cv_50.median()], "med_of50": [dd.of_50.median()]}, index=["All"])
     return pd.concat([t.reindex(["Pacific", "West", "Sheltered"]), a])
 
@@ -225,18 +242,31 @@ KEY["mix"] = {"solar": {"med_cv": cen.cv_solar.median(), "med_of": cen.of_solar.
 for x in (80, 60, 50, 40, 20):
     KEY["mix"][f"{x}:{100 - x}"] = {"med_cv": cen[f"cv_{x}"].median(), "med_of": cen[f"of_{x}"].median(),
                                     "frac_steadier_than_solar": (cen[f"cv_{x}"] < cen.cv_solar).mean()}
-KEY["mix_by_class"] = {c: {"med_cv_solar": d[d[PRIMARY] == c].cv_solar.median(),
-                           "med_cv50": d[d[PRIMARY] == c].cv_50.median(),
-                           "med_of_solar": d[d[PRIMARY] == c].of_solar.median(),
-                           "med_of50": d[d[PRIMARY] == c].of_50.median(),
-                           "frac_steadier_than_solar": (d[d[PRIMARY] == c].cv_50 < d[d[PRIMARY] == c].cv_solar).mean()}
-                       for c in BASE}
+KEY["mix_by_class"] = {}
+for c in BASE:
+    q = d[d[PRIMARY] == c]
+    KEY["mix_by_class"][c] = {"med_cv_solar": q.cv_solar.median(), "med_of_solar": q.of_solar.median(),
+                              **{f"med_cv{x}": q[f"cv_{x}"].median() for x in (80, 60, 50, 40, 20)},
+                              **{f"med_of{x}": q[f"of_{x}"].median() for x in (80, 60, 50, 40, 20)},
+                              **{f"frac_steadier{x}": (q[f"cv_{x}"] < q.cv_solar).mean() for x in (80, 60, 50, 40, 20)}}
 KEY["regions"] = reg.round(3).to_dict(orient="index")
-for scen in ("S7 Sheltered = Cuyo shape", "S8 Sheltered = Cuyo timing, central amplitude", "S4 Phase +1 month"):
+KEY["scenario_details"] = {}
+for scen in SCEN:
     r_ = res[("B800", scen)]
-    KEY[f"{scen} | details"] = {"sheltered_med_cv50": r_[r_.cls == "Sheltered"].cv_50.median(),
-                               "sheltered_mean_kt": r_[r_.cls == "Sheltered"].kt.mean(),
-                               "pacific_frac_pos": (r_[r_.cls == "Pacific"].rho > 0).mean()}
+    KEY["scenario_details"][scen] = {c: {"frac_pos": (r_[r_.cls == c].rho > 0).mean(),
+                                         "frac_steadier80": (r_[r_.cls == c].cv_80 < cen[cen.cls == c].cv_solar).mean()}
+                                     for c in BASE}
+    KEY["scenario_details"][scen]["All"] = {"frac_steadier80": (r_.cv_80 < cen.cv_solar).mean()}
+KEY["pacific_by_region_shape"] = {}
+pk = (mg[PRIMARY] == "Pacific").to_numpy()
+for k_, v_ in PACIFIC_REGIONS.items():
+    w = np.array(v_)
+    rr = np.array([np.corrcoef(s_, w)[0, 1] for s_ in S[pk]])
+    KEY["pacific_by_region_shape"][k_] = {"mean_rho": rr.mean(), "frac_sig": (rr <= RCRIT).mean(),
+                                          "med_cv80": float(np.median([hybrid(s_, w, 0.8)[0] for s_ in S[pk]]))}
+KEY["pacific_solar_max_months"] = ghi[pk].idxmax(axis=1).value_counts().to_dict()
+KEY["west_lat"] = {"n_north_of_17N": int(((d[PRIMARY] == "West") & (d.lat >= 17)).sum()),
+                   "regions": d[d[PRIMARY] == "West"].reg.value_counts().to_dict()}
 
 # ====================================================================== 5. figure style
 plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9, "axes.titlesize": 9, "axes.labelsize": 9,
@@ -320,15 +350,15 @@ letter(ax, "a", dx=-0.16)
 ax = fig.add_subplot(gs[0, 1])
 sol_med = gn.median(axis=0).to_numpy()
 wav_pac = BASE["Pacific"] / BASE["Pacific"].mean()
-mix_pac = 0.5 * sol_med + 0.5 * wav_pac
+mix_pac = 0.8 * sol_med + 0.2 * wav_pac
 ax.axvspan(-0.5, 0.5, color="#dbeafe", lw=0, zorder=0); ax.axvspan(10.5, 11.5, color="#dbeafe", lw=0, zorder=0)
 ax.plot(x, sol_med, color=SOLAR, lw=2, marker="o", ms=3, label="Sunshine (median of all microgrids)")
 ax.plot(x, wav_pac, color=WAVE, lw=2, marker="s", ms=3, label="Wave power (Pacific-facing coast)")
-ax.plot(x, mix_pac, color=MIX, lw=2, ls="--", label="Half of each")
+ax.plot(x, mix_pac, color=MIX, lw=2, ls="--", label="80:20 mix (sunshine : waves)")
 month_axis(ax)
-ax.text(5.0, 1.66, "Shaded (Dec–Jan): waves are\nstrongest and sunshine\nis lowest", fontsize=7, color=INK2, ha="center", va="top")
+ax.text(5.0, 2.7, "Shaded (Dec–Jan): waves are\nstrongest and sunshine\nis lowest", fontsize=7, color=INK2, ha="center", va="top")
 ax.set_ylabel("Value / its own annual mean")
-ax.set_ylim(0.35, 1.7)
+ax.set_ylim(0, 2.95)
 ax.legend(loc="upper left", bbox_to_anchor=(0.0, -0.08), fontsize=7, ncol=1)
 ax.set_title("One dips, the other fills in", pad=6)
 letter(ax, "b", dx=-0.13)
@@ -378,8 +408,9 @@ for i, (ax, c) in enumerate(zip(axs, CLS)):
     ax.fill_between(x, g.quantile(0.1), g.quantile(0.9), color=SOLAR, alpha=0.18, lw=0)
     ax.plot(x, g.median(), color=SOLAR, lw=2, label="Sunshine (median, 10–90% band)")
     ax.plot(x, BASE[c] / BASE[c].mean(), color=WAVE, lw=2, marker="o", ms=3.5, label="Wave power, central profile")
-    if c == "Sheltered":
-        ax.plot(x, CUYO / CUYO.mean(), color=WAVE, lw=1.4, ls="--", label="Wave power, Cuyo-based (S7)")
+    alt = {"West": WEST_JUL, "Sheltered": TWO_PEAK}.get(c)
+    if alt is not None:
+        ax.plot(x, alt / alt.mean(), color=WAVE, lw=1.4, ls="--", label="Wave power, alternative season (S7 in b, S8 in c)")
     month_axis(ax)
     ax.set_title(f"{LABEL[c]} (n = {len(g)})", fontsize=9)
     letter(ax, "abc"[i], dx=-0.06 if i else -0.22)
@@ -399,17 +430,17 @@ for i, (ax, c) in enumerate(zip(axs, CLS)):
     mid = examples[c]
     s_ = ghi.loc[mid].to_numpy(float); s_ = s_ / s_.mean()
     w_ = BASE[c] / BASE[c].mean()
-    m_ = 0.5 * s_ + 0.5 * w_
+    m_ = 0.8 * s_ + 0.2 * w_
     r = d.loc[mid]
     ax.plot(x, s_, color=SOLAR, lw=1.8, marker="o", ms=3, label="Sunshine")
     ax.plot(x, w_, color=WAVE, lw=1.8, marker="s", ms=3, label="Wave power")
-    ax.plot(x, m_, color=MIX, lw=2.2, ls="--", label="Half of each")
+    ax.plot(x, m_, color=MIX, lw=2.2, ls="--", label="80:20 mix (sunshine : waves)")
     month_axis(ax)
     ax.set_title(f"{LABEL[c]}\n{r.island}, {r.prov}\nρ = {r.rho:.2f}".replace("ρ = -", "ρ = −")
-                 + f";  CV: sun {r.cv_solar:.2f}, mix {r.cv_50:.2f}", fontsize=7)
+                 + f";  CV: sun {r.cv_solar:.2f}, mix {r.cv_80:.2f}", fontsize=7)
     letter(ax, "abc"[i], dx=-0.06 if i else -0.22, dy=1.0)
     KEY["examples"][c] = {"id": int(mid), "island": r.island, "prov": r.prov, "rho": r.rho,
-                          "cv_solar": r.cv_solar, "cv_50": r.cv_50, "of_solar": r.of_solar, "of_50": r.of_50}
+                          "cv_solar": r.cv_solar, "cv_80": r.cv_80, "of_solar": r.of_solar, "of_80": r.of_80}
 axs[0].set_ylabel("Value / its own annual mean")
 h, l = axs[0].get_legend_handles_labels()
 fig.legend(h, l, loc="outside lower center", ncol=3, fontsize=7)
@@ -426,31 +457,38 @@ for c in ["Sheltered", "Pacific", "West"]:
            hatch={"Sheltered": None, "Pacific": "////", "West": "...."}[c])
     bottom += hh
 ax.axvline(RCRIT, color=INK, lw=1, ls="--")
-ax.text(-0.47, bottom.max() * 0.97, "statistically clear\nbelow ρ = −0.497", fontsize=7, color=INK2, va="top")
+ax.text(-0.47, bottom.max() * 1.07, "statistically clear\nbelow ρ = −0.497", fontsize=7, color=INK2, va="top")
 ax.axvline(0, color=INK2, lw=0.6)
 ax.set_xlabel("Correlation ρ between monthly sunshine and wave power")
-ax.set_ylabel("Microgrids")
-ax.set_title("Nearly all microgrids have ρ < 0, two thirds clearly so")
+ax.set_ylabel("Microgrids"); ax.set_ylim(0, bottom.max() * 1.12)
+ax.set_title("Clear on exposed coasts, weak in sheltered seas")
 ax.legend(fontsize=7, loc="upper right"); ax.grid(axis="y", color=GRID, lw=0.5); ax.set_axisbelow(True)
 save(fig, "Fig05_histogram")
 
-# ---------------------------------------------------------------- Figure 6: variability of mixes
-fig, axs = plt.subplots(1, 2, figsize=(W_FULL, 3.0), constrained_layout=True)
-lab = ["Sun", "Wave", "80:20", "60:40", "50:50", "40:60", "20:80"]
-cv = [d.cv_solar, d.cv_wave, d.cv_80, d.cv_60, d.cv_50, d.cv_40, d.cv_20]
-of = [d.of_solar, d.of_wave, d.of_80, d.of_60, d.of_50, d.of_40, d.of_20]
-for i, (ax, data, yl, tt) in enumerate(((axs[0], cv, "Month-to-month variation (CV)", "Mixes vary less than sun alone"),
-                                        (axs[1], of, "Oversizing factor (mean / min)",
-                                         "…and need less spare capacity"))):
-    bp = ax.boxplot(data, widths=0.5, patch_artist=True, showfliers=False, medianprops=dict(color=INK, lw=1.2),
-                    whiskerprops=dict(color=INK2, lw=0.7), capprops=dict(color=INK2, lw=0.7))
-    for j, b in enumerate(bp["boxes"]):
-        b.set_facecolor(SOLAR if j == 0 else WAVE if j == 1 else "#9ec5f4"); b.set_edgecolor(INK2); b.set_linewidth(0.6)
-    ax.axhline(np.median(data[0]), color=SOLAR, lw=1, ls="--")
-    ax.set_xticks(range(1, 8)); ax.set_xticklabels(lab); ax.set_ylabel(yl)
-    ax.set_xlabel("Source alone, or sun : wave share")
-    ax.grid(axis="y", color=GRID, lw=0.5); ax.set_axisbelow(True)
+# ---------------------------------------------------------------- Figure 6: steadiness against the wave share, by class
+shares = np.arange(0, 61, 5)
+curve = {}
+for c in CLS:
+    w = BASE[c]
+    vals = np.array([[hybrid(s_, w, 1 - q / 100) for q in shares] for s_ in S[(d[PRIMARY] == c).to_numpy()]])
+    curve[c] = {"cv": vals[:, :, 0], "of": vals[:, :, 1]}
+KEY["share_curve"] = {c: {"share": shares.tolist(), "med_cv": np.median(curve[c]["cv"], 0).round(4).tolist(),
+                          "med_of": np.median(curve[c]["of"], 0).round(4).tolist()} for c in CLS}
+fig, axs = plt.subplots(1, 2, figsize=(W_FULL, 3.3), constrained_layout=True)
+LS = {"Pacific": "-", "West": "--", "Sheltered": "-."}
+for i, (ax, m, yl, tt) in enumerate(((axs[0], "cv", "Month-to-month variation (CV)", "A small wave share steadies supply"),
+                                     (axs[1], "of", "Oversizing factor (mean / min)", "…and cuts spare capacity on open coasts"))):
+    for c in CLS:
+        v = curve[c][m]
+        ax.fill_between(shares, np.quantile(v, 0.25, axis=0), np.quantile(v, 0.75, axis=0), color=COL[c], alpha=0.15, lw=0)
+        ax.plot(shares, np.median(v, 0), color=COL[c], lw=1.8, ls=LS[c], marker=MK[c], ms=4, label=LABEL[c])
+    ax.axvline(20, color=INK2, lw=0.8, ls=":")
+    ax.set_xlabel("Wave share of the mix (%)"); ax.set_ylabel(yl)
+    ax.set_xticks(range(0, 61, 10)); ax.grid(axis="y", color=GRID, lw=0.5); ax.set_axisbelow(True)
     ax.set_title(tt); letter(ax, "ab"[i], dx=-0.17)
+axs[0].set_ylim(0, 0.47); axs[1].set_ylim(1.0, 2.5)
+h, l = axs[0].get_legend_handles_labels()
+fig.legend(h, l, loc="outside lower center", ncol=3, fontsize=7)
 save(fig, "Fig06_hybrid")
 
 # ---------------------------------------------------------------- Figure 7: sensitivity
@@ -459,22 +497,22 @@ rows = [("Central (S0)", "B800 | S0 Central"), ("Scale ×0.7 or ×1.3 (S1–S2)"
         ("Waves 1 month later (S4)", "B800 | S4 Phase +1 month"),
         ("Smaller seasonal swing (S5)", "B800 | S5 Seasonal amplitude x0.5"),
         ("Larger seasonal swing (S6)", "B800 | S6 Seasonal amplitude x1.5"),
-        ("Sheltered = Cuyo shape (S7)", "B800 | S7 Sheltered = Cuyo shape"),
-        ("Sheltered = Cuyo timing (S8)", "B800 | S8 Sheltered = Cuyo timing, central amplitude")]
+        ("West = July-peaking sites (S7)", "B800 | S7 West-facing = July-peaking sites"),
+        ("Sheltered = two peaks (S8)", "B800 | S8 Sheltered = two monsoon peaks")]
 fig, axs = plt.subplots(1, 2, figsize=(5.75, 3.6), sharey=True, constrained_layout=True)
 yy = np.arange(len(rows))[::-1]
 off = {"Pacific": 0.22, "Sheltered": 0, "West": -0.22}
 for c in CLS:
     axs[0].scatter([sm[k][c]["mean_rho"] for _, k in rows], yy + off[c], s=22, color=COL[c], marker=MK[c],
                    edgecolor="white", lw=0.5, label=LABEL[c], zorder=3)
-    axs[1].scatter([sm[k][c]["med_cv50"] for _, k in rows], yy + off[c], s=22, color=COL[c], marker=MK[c],
+    axs[1].scatter([sm[k][c]["med_cv80"] for _, k in rows], yy + off[c], s=22, color=COL[c], marker=MK[c],
                    edgecolor="white", lw=0.5, zorder=3)
 solar_cv = float(np.median(d.cv_solar))
 axs[0].axvline(0, color=INK2, lw=0.6); axs[0].axvline(RCRIT, color=INK2, lw=0.6, ls="--")
 axs[1].axvline(solar_cv, color=SOLAR, lw=1, ls="--")
 axs[0].set_yticks(yy); axs[0].set_yticklabels([r_[0] for r_ in rows])
 axs[0].set_xlabel("Class mean correlation ρ")
-axs[1].set_xlabel(f"Class median CV of a 50:50 mix\n(dashed: sun alone, {solar_cv:.3f})")
+axs[1].set_xlabel(f"Class median CV of an 80:20 mix\n(dashed: sun alone, {solar_cv:.3f})")
 axs[0].set_title("Wave timing moves ρ most"); axs[1].set_title("Mix steadiness under each test")
 for i, ax in enumerate(axs):
     ax.grid(axis="x", color=GRID, lw=0.5); ax.set_axisbelow(True)
@@ -499,8 +537,8 @@ ax.set_yticks(yr); ax.set_yticklabels([f"{i} (n = {n})" + (" †" if n < 10 else
 ax.axvline(RCRIT, color=INK2, lw=0.6, ls="--")
 ax.set_xlabel("Correlation ρ, central scenario\nbar = mean, line = middle half, dot = median")
 ax.grid(axis="x", color=GRID, lw=0.5); ax.set_axisbelow(True); ax.invert_xaxis()
-ax.text(0.99, 0.02, "† fewer than 10 microgrids", transform=ax.transAxes, fontsize=7, color=INK2, ha="right")
-ax.set_title("Larger regions all average ρ < −0.5")
+ax.text(0.985, 0.12, "† fewer than\n10 microgrids", transform=ax.transAxes, fontsize=7, color=INK2, ha="right")
+ax.set_title("Regions with exposed coasts score best")
 save(fig, "Fig08_regions")
 big = reg[reg.n >= 10]
 KEY["regions_n10_range"] = [float(big.mean_rho.min()), float(big.mean_rho.max())]
@@ -509,11 +547,12 @@ KEY["region_pacific_share"] = (ct.get("Pacific", 0) / ct.sum(axis=1)).round(3).t
 
 # ---------------------------------------------------------------- Figure 9: where a wave option is worth testing
 # Rule, applied in this order:
-#   Sheltered class                                 -> "Uncertain: needs inland-sea wave data" (wave seasonality unmeasured)
-#   50:50 mix no steadier than sunshine alone        -> "Unlikely to help"
-#   rho <= -0.497 under the central profiles, and rho < 0
-#     with the wave season one month earlier (S3) and later (S4) -> "Promising: test first"
-#   otherwise                                        -> "Uncertain: weak or fragile signal"
+#   Sheltered class                              -> "Uncertain: needs inland-sea wave data" (one island stands for all seas)
+#   80:20 mix no steadier than sunshine alone     -> "Unlikely to help"
+#   rho <= -0.497 under the central profiles, and in each of S3, S4 (season one month earlier, later) and
+#     S7 (alternative West-facing season) rho < 0 and the 80:20 mix still steadier than sunshine alone
+#                                                 -> "Promising: test first"
+#   otherwise                                     -> "Uncertain: weak or fragile signal"
 CAT = ["Promising: test first", "Uncertain: needs inland-sea wave data", "Uncertain: weak or fragile signal",
        "Unlikely to help"]
 
@@ -521,15 +560,15 @@ CAT = ["Promising: test first", "Uncertain: needs inland-sea wave data", "Uncert
 def category(r):
     if r[PRIMARY] == "Sheltered":
         return CAT[1]
-    if r.cv_50 >= r.cv_solar:
+    if r.cv_80 >= r.cv_solar:
         return CAT[3]
-    if r.rho <= RCRIT and r.rho_S3 < 0 and r.rho_S4 < 0:
+    if r.rho <= RCRIT and all(r[f"rho_{k}"] < 0 and r[f"cv_80_{k}"] < r.cv_solar for k in ("S3", "S4", "S7")):
         return CAT[0]
     return CAT[2]
 
 
 d["category"] = d.apply(category, axis=1)
-d[["category", "rho", "rho_S3", "rho_S4"]].to_csv(OUT / "microgrid_categories.csv")
+d[["category", "rho", "cv_solar", "cv_80", "rho_S3", "rho_S4", "rho_S7", "cv_80_S3", "cv_80_S4", "cv_80_S7"]].to_csv(OUT / "microgrid_categories.csv")
 CCOL = {CAT[0]: "#1c5cab", CAT[1]: "#8a8984", CAT[2]: "#d9a400", CAT[3]: "#9b1c1c"}
 CMK = {CAT[0]: "o", CAT[1]: "^", CAT[2]: "D", CAT[3]: "s"}
 KEY["summary_categories"] = d.category.value_counts().reindex(CAT, fill_value=0).astype(int).to_dict()
@@ -583,7 +622,7 @@ with open(OUT / "key_numbers.json", "w") as f:
 print("\nKey numbers (central scenario):")
 print(f"  mean rho {cen.rho.mean():.3f}; negative at {(cen.rho < 0).sum()} of {len(cen)}; "
       f"clearly negative (rho <= -0.497) at {(cen.rho <= RCRIT).mean():.1%}")
-print(f"  median CV sunshine {cen.cv_solar.median():.3f}, 50:50 mix {cen.cv_50.median():.3f}")
+print(f"  median CV sunshine {cen.cv_solar.median():.3f}, 80:20 mix {cen.cv_80.median():.3f}")
 print("  class counts:", d[PRIMARY].value_counts().to_dict())
 print("  summary categories:", KEY["summary_categories"])
 print(f"\nDone. Files are in: {OUT}")
